@@ -179,7 +179,7 @@ export const musica: ThemeDef = {
 
 export const bairros: ThemeDef = {
   id: 'bairros',
-  name: 'Bairros do Rio',
+  name: 'Bairros',
   questions: [
     {
       // os bairros oficiais da cidade do Rio de Janeiro (Prefeitura do Rio, lista da Wikipédia) e a Ilha do Governador

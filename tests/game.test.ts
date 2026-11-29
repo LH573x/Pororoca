@@ -9,8 +9,8 @@ import { pickRound } from '../src/round';
 import { streaks } from '../src/streaks';
 
 describe('banco de perguntas', () => {
-  it('tem os 26 temas e pelo menos uma pergunta em cada', () => {
-    expect(BANK.themes).toHaveLength(26);
+  it('tem os 28 temas e pelo menos uma pergunta em cada', () => {
+    expect(BANK.themes).toHaveLength(28);
     for (const t of BANK.themes) expect(BANK.questions.some((q) => q.theme === t.id), t.id).toBe(true);
   });
   it('toda pergunta tem respostas óbvias (nível 1 ou 2) e a mais rara vale 1000 km', () => {
