@@ -9,8 +9,8 @@ import { pickRound } from '../src/round';
 import { streaks } from '../src/streaks';
 
 describe('banco de perguntas', () => {
-  it('tem os 26 temas e pelo menos uma pergunta em cada', () => {
-    expect(BANK.themes).toHaveLength(26);
+  it('tem os 28 temas e pelo menos uma pergunta em cada', () => {
+    expect(BANK.themes).toHaveLength(28);
     for (const t of BANK.themes) expect(BANK.questions.some((q) => q.theme === t.id), t.id).toBe(true);
   });
   it('toda pergunta tem respostas óbvias (nível 1 ou 2) e a mais rara vale 1000 km', () => {
@@ -29,6 +29,13 @@ describe('banco de perguntas', () => {
     const f = q.answers.find((a) => a.name === 'Reflexões de um Liquidificador')!;
     expect(f.aliases).toContain('Confissões de um Liquidificador');
     expect(f.tier).toBeGreaterThanOrEqual(7);
+  });
+  it('as listas que mudam com o tempo estão em dia (novembro de 2026)', () => {
+    const has = (id: string, name: string) => BANK.questions.find((x) => x.id === id)!.answers.some((a) => a.name === name);
+    expect(has('esportes/campeaof1', 'Kimi Antonelli')).toBe(true);
+    expect(has('futebol/melhor', 'Harry Kane')).toBe(true);
+    expect(has('esportes/tenista', 'Elena Rybakina')).toBe(true);
+    expect(has('mundo/moeda', 'Lev')).toBe(false);
   });
   it('a pergunta das cidades do litoral aceita Angra dos Reis', () => {
     const q = BANK.questions.find((x) => x.id === 'turismo/litoral')!;
