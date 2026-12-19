@@ -18,7 +18,7 @@ import { randomSeed } from './random';
 import { pickRound } from './round';
 import { drawScene, fit, newScene, stepWave, type Wave } from './scene';
 import { COL, ICONS, MINI, pixelEmoji, sprite } from './sprites';
-import { allDays, contestRefused, loadDay, loadName, loadSeen, saveName, logRefused, markContestsSent, pendingContests, saveDay, saveSeen, totalKm, type SavedRound } from './storage';
+import { allDays, claimFirst, contestRefused, firstOfDay, loadDay, loadName, loadSeen, saveName, logRefused, markContestsSent, pendingContests, saveDay, saveSeen, totalKm, type SavedRound } from './storage';
 import { streaks } from './streaks';
 import type { Answer, Mode, Pick, Question } from './types';
 
@@ -61,6 +61,8 @@ interface Round {
   live?: LiveDuel;
   /** já entrou no ranking do dia */
   ranked?: boolean;
+  /** identifica a partida: só a primeira terminada no dia entra no ranking */
+  key: string;
 }
 let round: Round | null = null;
 let idx = 0;
@@ -94,9 +96,14 @@ function refreshHome() {
   const n = today();
   const saved = loadDay(n);
   const btn = $('playBtn');
-  if (saved?.done) btn.textContent = `Hoje: ${fmt(totalKm(saved.picks))} km`;
+  // depois do desafio do dia, dá para jogar de novo (perguntas sorteadas, fora do ranking)
+  const done = !!saved?.done;
+  if (done) btn.textContent = 'Jogar de novo';
   else if (saved?.picks.length || saved?.pendingAt) btn.textContent = 'Continuar';
   else btn.textContent = 'Jogar';
+  $('todayBtn').hidden = !done;
+  if (saved?.done) $('todayBtn').textContent = `Hoje: ${fmt(totalKm(saved.picks))} km`;
+  $('homeRow').className = done ? 'row' : 'row1';
   refreshLeader();
 }
 
@@ -112,7 +119,7 @@ function startDay(n: number) {
   const saved = loadDay(n);
   const questions = dayQuestions(n, saved);
   const mode: Mode = n === today() ? 'diario' : 'arquivo';
-  round = { mode, seed: `dia-${n}`, day: n, questions, picks: saved?.picks.slice() ?? [] };
+  round = { mode, seed: `dia-${n}`, key: `dia-${n}`, day: n, questions, picks: saved?.picks.slice() ?? [] };
   if (saved?.done) return result(false);
   begin(round.picks.length);
 }
@@ -120,7 +127,9 @@ function startDay(n: number) {
 function startInfinite() {
   const seen = loadSeen();
   const seed = 'inf-' + randomSeed();
-  const questions = pickRound(BANK.themes, BANK.questions, seed, seen);
+  // não repete as perguntas do desafio de hoje
+  const avoid = new Set([...seen, ...(loadDay(today())?.qids ?? [])]);
+  const questions = pickRound(BANK.themes, BANK.questions, seed, avoid);
   questions.forEach((q) => seen.add(q.id));
   // quando todas já foram vistas, começa a lista de novo (guardando as desta rodada)
   if (seen.size >= BANK.questions.length) {
@@ -128,14 +137,14 @@ function startInfinite() {
     questions.forEach((q) => seen.add(q.id));
   }
   saveSeen(seen);
-  round = { mode: 'infinito', seed, day: 0, questions, picks: [] };
+  round = { mode: 'infinito', seed, key: seed, day: 0, questions, picks: [] };
   begin(0);
 }
 
 function startDuel(seed: string, rival?: number[], qids?: string[]) {
   const fixed = qids?.map((id) => questionById.get(id));
   const questions = fixed?.every(Boolean) ? (fixed as Question[]) : pickRound(BANK.themes, BANK.questions, seed);
-  round = { mode: 'duelo', seed, day: 0, questions, picks: [], rival };
+  round = { mode: 'duelo', seed, key: `${seed}-${randomSeed()}`, day: 0, questions, picks: [], rival };
   begin(0);
 }
 
@@ -287,6 +296,8 @@ $('inp').addEventListener('input', () => {
 let shareText = '';
 function result(animate: boolean) {
   const r = round!;
+  // acabou agora (ou é o desafio de hoje): vira a primeira do dia se ainda não houver
+  if (animate || (r.mode === 'diario' && r.day === today())) claimFirst(today(), r.key);
   const levels = r.picks.map((p) => p.level);
   const total = totalKm(r.picks);
   const an = animalFor(total);
@@ -309,7 +320,7 @@ function result(animate: boolean) {
       shareText = `Te desafio no Pororoca! Cheguei a ${fmt(total)} km ${an[2]}. Consegue ir mais longe?\n${url}${duelHash(r, levels)}`;
     }
   } else {
-    const tag = r.mode === 'infinito' ? '∞' : `#${r.day}`;
+    const tag = r.mode === 'infinito' ? 'extra' : `#${r.day}`;
     shareText = `Pororoca ${tag} ${waveBars(levels)} ${fmt(total)} km ${an[2]}\n${url}`;
   }
   const pend = pendingContests();
@@ -317,8 +328,9 @@ function result(animate: boolean) {
   $('contestBtn').textContent = pend.length === 1 ? 'Enviar 1 contestação' : `Enviar ${pend.length} contestações`;
   $('shareBtn').textContent = r.mode === 'duelo' && !r.rival && !r.live ? 'Desafiar' : 'Compartilhar';
   showRankForm();
-  $('againBtn').hidden = r.mode !== 'infinito';
-  $('ansBtn').parentElement!.style.gridTemplateColumns = r.mode === 'infinito' ? '' : '1fr';
+  const again = r.mode === 'infinito' || (r.mode === 'diario' && r.day === today());
+  $('againBtn').hidden = !again;
+  $('ansBtn').parentElement!.style.gridTemplateColumns = again ? '' : '1fr';
   show('r');
   labelMap($('mapBox'));
   const t0 = performance.now();
@@ -648,7 +660,7 @@ function liveTick() {
     lobby = null;
     duelAction = null;
     closeSheets();
-    round = { mode: 'duelo', seed: 'sala-' + lv.id, day: 0, questions: lobbyQuestions, picks: [], live: lv };
+    round = { mode: 'duelo', seed: 'sala-' + lv.id, key: 'sala-' + lv.id, day: 0, questions: lobbyQuestions, picks: [], live: lv };
     return begin(0);
   }
   const r = round;
@@ -673,6 +685,9 @@ function rankedAlready(r: Round) {
   return r.ranked || ((r.mode === 'diario' || r.mode === 'arquivo') && !!loadDay(r.day)?.ranked);
 }
 
+/** Só a primeira partida terminada no dia (neste aparelho) pode entrar no ranking do dia. */
+const firstToday = (r: Round) => firstOfDay(today()) === r.key;
+
 function showRankForm() {
   const r = round!;
   const form = $('rankForm');
@@ -687,6 +702,12 @@ function showRankForm() {
     msg.innerHTML = 'Essa partida já está no ranking de hoje.<button type="button" data-rank>ver</button>';
     return;
   }
+  if (!firstToday(r)) {
+    form.hidden = true;
+    msg.hidden = false;
+    msg.innerHTML = 'Só a primeira partida do dia entra no ranking.<button type="button" data-rank>ver</button>';
+    return;
+  }
   form.hidden = false;
   msg.hidden = true;
   $<HTMLInputElement>('rankName').value = loadName();
@@ -696,7 +717,7 @@ function showRankForm() {
 $('rankForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const r = round;
-  if (!r || rankedAlready(r)) return;
+  if (!r || rankedAlready(r) || !firstToday(r)) return;
   const nome = cleanName($<HTMLInputElement>('rankName').value);
   if (!nome) {
     const f = $('rankForm');
@@ -835,7 +856,8 @@ document.querySelectorAll<HTMLCanvasElement>('[data-icon]').forEach((cv) => {
 });
 
 // ---------- navegação ----------
-$('playBtn').addEventListener('click', () => startDay(today()));
+$('playBtn').addEventListener('click', () => (loadDay(today())?.done ? startInfinite() : startDay(today())));
+$('todayBtn').addEventListener('click', () => startDay(today()));
 $('rankBtn').hidden = !online();
 $('rankBtn').addEventListener('click', openRanking);
 $('infBtn')?.addEventListener('click', startInfinite);

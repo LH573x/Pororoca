@@ -88,3 +88,28 @@ export const totalKm = (picks: Pick[]) => picks.reduce((s, p) => s + p.level * 1
 /** Nome usado no ranking da última vez, para não precisar digitar de novo. */
 export const loadName = () => read<string>('nome') ?? '';
 export const saveName = (n: string) => write('nome', n);
+
+/** Qual partida terminou primeiro neste aparelho no dia N: só ela pode entrar no ranking desse dia. */
+export const loadFirst = (n: number) => read<string>(`primeira:${n}`);
+export const saveFirst = (n: number, key: string) => write(`primeira:${n}`, key);
+
+/**
+ * A primeira partida do dia N neste aparelho. Antes de existir essa marca, o desafio do dia
+ * terminado conta como a primeira (assim quem já jogou hoje não ganha uma segunda chance).
+ */
+export function firstOfDay(n: number): string | null {
+  const f = loadFirst(n);
+  if (f !== null) return f;
+  if (loadDay(n)?.done) {
+    saveFirst(n, `dia-${n}`);
+    return `dia-${n}`;
+  }
+  return null;
+}
+
+/** Uma partida acabou: vira a primeira do dia se ainda não houver uma. Devolve se ela é a primeira. */
+export function claimFirst(n: number, key: string): boolean {
+  const f = firstOfDay(n);
+  if (f === null) saveFirst(n, key);
+  return (f ?? key) === key;
+}
